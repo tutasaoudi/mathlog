@@ -312,6 +312,27 @@ fn run_wasm_node(source: &str, wasm: &str) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).to_string())
 }
 
+/// Vérifie qu'un projet Android généré est complet, sans lancer Gradle ni kotlinc :
+/// chaque fichier attendu existe sur le disque et n'est pas vide, et le cœur
+/// MathlogProgram.kt expose la fonction top-level `runMathlog()` appelée par MainActivity.
+fn verify_android_project(dir: &str, files: &[(&str, String)]) -> Result<(), String> {
+    for (name, _) in files {
+        let p = Path::new(dir).join(name);
+        match fs::metadata(&p) {
+            Ok(m) if m.is_file() && m.len() > 0 => {}
+            Ok(_) => return Err(format!("fichier vide : {}", p.display())),
+            Err(_) => return Err(format!("fichier manquant : {}", p.display())),
+        }
+    }
+    let core_path = Path::new(dir).join("app/src/main/java/com/mathlog/app/MathlogProgram.kt");
+    let core = fs::read_to_string(&core_path)
+        .map_err(|e| format!("lecture de {} impossible : {e}", core_path.display()))?;
+    if !core.contains("fun runMathlog()") {
+        return Err("MathlogProgram.kt : runMathlog() absente".to_string());
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
@@ -610,9 +631,22 @@ fn main() -> ExitCode {
                     if let Some(parent) = p.parent() {
                         fs::create_dir_all(parent).ok();
                     }
-                    fs::write(&p, content).expect("write android project");
+                    if let Err(e) = fs::write(&p, content) {
+                        eprintln!("error: cannot write '{}': {e}", p.display());
+                        return ExitCode::FAILURE;
+                    }
                 }
-                println!("écrit : {dir} (projet Android Gradle + Kotlin)");
+                // Vérification de présence uniquement (pas de build Gradle) :
+                // chaque fichier attendu existe et n'est pas vide, et le cœur
+                // Kotlin expose bien runMathlog().
+                if let Err(e) = verify_android_project(&dir, &files) {
+                    eprintln!("error: projet Android incomplet : {e}");
+                    return ExitCode::FAILURE;
+                }
+                println!(
+                    "écrit : {dir} (projet Android Gradle + Kotlin, {} fichiers vérifiés)",
+                    files.len()
+                );
                 if want_run {
                     let core = Path::new(&dir)
                         .join("app/src/main/java/com/mathlog/app/MathlogProgram.kt");
