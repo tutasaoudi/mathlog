@@ -384,6 +384,12 @@ impl Parser {
     }
 
     fn parse_type(&mut self) -> Result<Type> {
+        if self.peek().kind == TokenKind::LeftBracket {
+            self.advance();
+            let element = self.parse_type()?;
+            self.expect(TokenKind::RightBracket, "expected ']' after array element type")?;
+            return Ok(Type::Array(Box::new(element)));
+        }
         let token = self.advance();
         if let TokenKind::Ident(name) = token.kind {
             if let Some(ty) = Type::from_name(&name) {

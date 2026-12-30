@@ -143,6 +143,8 @@ pub enum Type {
     String,
     /// A reference to a user-defined struct or enum type by name.
     Named(String),
+    /// Tableau homogène : `[T]` dans une signature de fonction.
+    Array(Box<Type>),
 }
 
 impl Type {
@@ -167,6 +169,7 @@ impl Type {
             Self::Bool => "bool",
             Self::String => "string",
             Self::Named(name) => name.as_str(),
+            Self::Array(_) => "array",
         }
     }
 }

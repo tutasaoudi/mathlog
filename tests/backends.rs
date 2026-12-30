@@ -31,6 +31,7 @@ fn all_examples_match_across_backends() {
         "enums",
         "a1_gram",
         "matmul",
+        "array_params",
     ];
     let mut checked = 0;
     for name in core {
@@ -57,7 +58,7 @@ fn all_examples_match_across_backends() {
 
         checked += 1;
     }
-    assert_eq!(checked, 14, "expected the 14 parity examples");
+    assert_eq!(checked, 15, "expected the 15 parity examples");
 }
 
 #[test]
@@ -846,4 +847,45 @@ fn a1_gram_example_data_matches_reference() {
 
     let out = mathlog::run_source(&src).expect("interpréteur").output;
     assert!(out.contains("A1 gram: OK"), "sortie: {out}");
+}
+
+// Paramètres tableau : élargissement entier accepté (i32 -> i64) et sortie
+// identique entre backends ; conversion int -> f64 par élément refusée.
+#[test]
+fn array_params_widen_ints_and_reject_float_elements() {
+    let ok = "module main;
+fn total(a: [i64]) -> i64 {
+    let mut s: i64 = 0;
+    let mut i: i64 = 0;
+    while i < len(a) {
+        s = s + a[i];
+        i = i + 1;
+    }
+    return s;
+}
+fn main() -> i32 {
+    let w = [10, 20, 30];
+    print(total(w));
+    return 0;
+}
+";
+    let out = mathlog::run_source(ok).expect("élargissement i32 -> i64 accepté").output;
+    assert_eq!(out, "60\n");
+    let mir = mathlog::mir_of_source(ok).expect("MIR");
+    let c = mathlog::mir_backend::build_and_run_c(&mathlog::mir_backend::emit_c(&mir))
+        .expect("C backend");
+    assert_eq!(out, c, "C diffère de l'interpréteur");
+
+    let bad = "module main;
+fn total(a: [f64]) -> f64 {
+    return a[0];
+}
+fn main() -> i32 {
+    let w = [10, 20, 30];
+    print(total(w));
+    return 0;
+}
+";
+    let err = mathlog::run_source(bad).expect_err("int -> f64 par élément doit être refusé");
+    assert!(err.to_string().contains("only integer widening"), "erreur: {err}");
 }

@@ -1151,6 +1151,11 @@ impl<'a> MirBuilder<'a> {
         {
             return Ok(operand);
         }
+        // Élargissement entier d'un tableau : même représentation dans tous
+        // les backends (le vérificateur n'autorise que ce cas pour les tableaux).
+        if let (ValueType::Array(_), ValueType::Array(_)) = (&from, to) {
+            return Ok(operand);
+        }
         let result = self.fresh_temp(to.clone());
         self.emit(MirInstruction::Convert {
             result,

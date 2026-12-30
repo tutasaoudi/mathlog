@@ -627,14 +627,33 @@ fn c_ret(t: &str) -> String {
 
 /// Prototypes de toutes les fonctions (C : appels avant définition,
 /// récursivité, ordre arbitrary des définitions).
+/// Type C d'un paramètre : un tableau `array<T>` est passé par pointeur
+/// (`T*`), sa longueur est passée dans un paramètre compagnon `n__len`.
+fn c_param_type(t: &str) -> String {
+    let t = t.trim();
+    if let Some(inner) = t.strip_prefix("array<").and_then(|s| s.strip_suffix('>')) {
+        format!("{}*", c_type(inner))
+    } else {
+        c_type(t)
+    }
+}
+
+/// Liste des paramètres C (tableaux : pointeur + longueur).
+fn c_param_list(params: &[(String, String)]) -> Vec<String> {
+    let mut out = Vec::new();
+    for (n, t) in params {
+        out.push(format!("{} {}", c_param_type(t), n));
+        if t.trim().starts_with("array<") {
+            out.push(format!("long long {n}__len"));
+        }
+    }
+    out
+}
+
 fn c_prototypes(funcs: &[Func]) -> String {
     let mut out = String::new();
     for f in funcs {
-        let params: Vec<String> = f
-            .params
-            .iter()
-            .map(|(n, t)| format!("{} {}", c_type(t), n))
-            .collect();
+        let params: Vec<String> = c_param_list(&f.params);
         let ret: String = if f.void { "void".to_string() } else { c_ret(&f.ret) };
         out.push_str(&format!("{ret} {}({});\n", f.name, params.join(", ")));
     }
@@ -876,11 +895,7 @@ impl Backend for CBackend {
     }
 
     fn fn_head(&self, f: &Func) -> String {
-        let params: Vec<String> = f
-            .params
-            .iter()
-            .map(|(n, t)| format!("{} {}", c_type(t), n))
-            .collect();
+        let params: Vec<String> = c_param_list(&f.params);
         let ret: String = if f.void { "void".to_string() } else { c_ret(&f.ret) };
         format!("{} {}({}) {{\n", ret, f.name, params.join(", "))
     }
@@ -1087,6 +1102,9 @@ impl Backend for CBackend {
                     || ty == "&string";
                 if is_str {
                     Some(format!("(long long)strlen({a})"))
+                } else if _vars.contains_key(&format!("{key}__len")) {
+                    // paramètre tableau : longueur passée par l'appelant
+                    Some(format!("{key}__len"))
                 } else {
                     Some(format!("(long long)(sizeof({a}) / sizeof(({a})[0]))"))
                 }
@@ -1100,6 +1118,24 @@ impl Backend for CBackend {
             "abs" => Some(format!("fabs({})", args.trim())),
             _ => None,
         }
+    }
+
+    fn call_user(&self, name: &str, args: &str, vars: &HashMap<String, String>) -> Option<String> {
+        // Un argument tableau est suivi de sa longueur (paramètre compagnon).
+        let mut out: Vec<String> = Vec::new();
+        for a in split_args(args) {
+            let a = a.trim().to_string();
+            let ty = vars.get(&a).cloned().unwrap_or_default();
+            out.push(a.clone());
+            if ty.starts_with("array<") {
+                if vars.contains_key(&format!("{a}__len")) {
+                    out.push(format!("{a}__len"));
+                } else {
+                    out.push(format!("(long long)(sizeof({a}) / sizeof(({a})[0]))"));
+                }
+            }
+        }
+        Some(format!("{}({})", name, out.join(", ")))
     }
 
     fn index(&self, arr: &str, idx: &str, ty: &str) -> String {
@@ -2485,6 +2521,10 @@ fn max<T: Into<f64>, U: Into<f64>>(a: T, b: U) -> f64 {
             }
             if is_str {
                 out.push(format!("ml_into_string(&{})", a));
+            } else if a_ty.starts_with("array<") {
+                // Vec n'est pas Copy : on passe une copie pour garder la
+                // sémantique de valeur et réutiliser la variable ensuite.
+                out.push(format!("{}.clone()", a));
             } else {
                 out.push(a.to_string());
             }
@@ -3346,6 +3386,13 @@ pub fn emit(mir: &str, b: &dyn Backend) -> String {
             .iter()
             .map(|(n, t)| (n.clone(), t.clone()))
             .collect();
+        if matches!(b.name(), "c" | "game") {
+            for (n, t) in &f.params {
+                if t.trim().starts_with("array<") {
+                    vars.insert(format!("{n}__len"), "i64".to_string());
+                }
+            }
+        }
         let mut declared: HashSet<String> = vars.keys().cloned().collect();
         let mut mutable: HashSet<String> = HashSet::new();
         // littéraux de tableaux connus (pour copier sans réifier le temp)

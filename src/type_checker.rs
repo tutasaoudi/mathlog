@@ -64,6 +64,7 @@ impl From<Type> for ValueType {
             Type::Bool => Self::Bool,
             Type::String => Self::String,
             Type::Named(name) => Self::Named(name),
+            Type::Array(element) => Self::Array(Box::new(Self::from(*element))),
         }
     }
 }
@@ -1076,6 +1077,7 @@ impl TypeChecker<'_> {
                 Some(UserType::Enum { .. }) => Ok(ValueType::Enum(name.clone())),
                 None => Err(MathlogError::at(format!("unknown type '{name}'"), span)),
             },
+            Type::Array(element) => Ok(ValueType::Array(Box::new(self.resolve_type(element, span)?))),
         }
     }
 
@@ -1236,6 +1238,24 @@ fn reject_mixed_numeric(left: &ValueType, right: &ValueType) -> Result<()> {
 fn ensure_convertible(from: &ValueType, to: &ValueType) -> Result<()> {
     if from == to || from == &ValueType::Unknown || to == &ValueType::Unknown {
         return Ok(());
+    }
+    if let (ValueType::Array(a), ValueType::Array(b)) = (from, to) {
+        // Tableaux : seul l'élargissement entier est autorisé (i32/u8 -> i64,
+        // u8 -> i32). Chaque backend stocke ces entiers de la même façon, donc
+        // la conversion est une simple copie ; int -> f64 par élément et le
+        // rétrécissement exigeraient une conversion par élément non supportée.
+        let widening = matches!(
+            (a.as_ref(), b.as_ref()),
+            (ValueType::I32, ValueType::I64) | (ValueType::U8, ValueType::I64) | (ValueType::U8, ValueType::I32)
+        );
+        if a == b || widening {
+            return Ok(());
+        }
+        return Err(MathlogError::new(format!(
+            "cannot convert {} to {} (only integer widening is allowed for arrays)",
+            from.name(),
+            to.name()
+        )));
     }
     let integer_to_integer = from.is_integer() && to.is_integer();
     let integer_to_float = from.is_integer() && to.is_float();

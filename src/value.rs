@@ -133,6 +133,15 @@ pub fn coerce_to_type(value: Value, ty: &Type) -> Result<Value> {
         (Value::U8(value), Type::F64) => Value::F64(f64::from(value)),
         (Value::Bool(value), Type::Bool) => Value::Bool(value),
         (Value::String(value), Type::String) => Value::String(value),
+        // Tableau : chaque élément est converti vers le type d'élément déclaré.
+        (Value::Array(items), Type::Array(element)) => {
+            let converted = items
+                .to_vec()
+                .into_iter()
+                .map(|v| coerce_to_type(v, element))
+                .collect::<Result<Vec<_>>>()?;
+            Value::Array(SharedArray::new(converted))
+        }
         (other, ty) => {
             return Err(MathlogError::new(format!(
                 "cannot convert {} to {}",
