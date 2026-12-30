@@ -29,6 +29,7 @@ fn all_examples_match_across_backends() {
         "strings",
         "structs",
         "enums",
+        "a1_gram",
     ];
     let mut checked = 0;
     for name in core {
@@ -55,7 +56,7 @@ fn all_examples_match_across_backends() {
 
         checked += 1;
     }
-    assert_eq!(checked, 12, "expected the 12 parity examples");
+    assert_eq!(checked, 13, "expected the 13 parity examples");
 }
 
 #[test]
@@ -807,4 +808,41 @@ fn kotlin_parity_runs_when_toolchain_present() {
         "parité Kotlin échouée :\n{}",
         String::from_utf8_lossy(&out.stderr)
     );
+}
+
+// Les données A1 copiées dans examples/a1_gram.mlog doivent rester identiques
+// à la référence Rust (src/foundation/a1/reference.rs) : sinon le benchmark
+// vérifierait une autre matrice.
+#[test]
+fn a1_gram_example_data_matches_reference() {
+    let path = format!("{}/a1_gram.mlog", examples_dir());
+    let src = fs::read_to_string(&path).expect("read a1_gram.mlog");
+
+    // Extrait les entiers d'un bloc `let NAME = [ ... ];`
+    let block = |name: &str| -> Vec<i64> {
+        let head = format!("let {name} = [");
+        let start = src.find(&head).unwrap_or_else(|| panic!("bloc {name} absent")) + head.len();
+        let end = start + src[start..].find("];").expect("fin du bloc");
+        src[start..end]
+            .split(|c: char| !c.is_ascii_digit())
+            .filter(|t| !t.is_empty())
+            .map(|t| t.parse::<i64>().expect("entier"))
+            .collect()
+    };
+
+    let a: Vec<i64> = block("a");
+    let expected: Vec<i64> = block("expected");
+    let ref_a: Vec<i64> = mathlog::a1::A1
+        .iter()
+        .flat_map(|row| row.iter().map(|&v| v as i64))
+        .collect();
+    let ref_g: Vec<i64> = mathlog::a1::GRAM
+        .iter()
+        .flat_map(|row| row.iter().map(|&v| v as i64))
+        .collect();
+    assert_eq!(a, ref_a, "données A1 du .mlog != src/foundation/a1/reference.rs");
+    assert_eq!(expected, ref_g, "GRAM du .mlog != référence Rust");
+
+    let out = mathlog::run_source(&src).expect("interpréteur").output;
+    assert!(out.contains("A1 gram: OK"), "sortie: {out}");
 }

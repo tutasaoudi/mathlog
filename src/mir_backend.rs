@@ -2592,7 +2592,7 @@ fn max<T: Into<f64>, U: Into<f64>>(a: T, b: U) -> f64 {
     }
 
     fn index_assign_stmt(&self, arr: &str, idx: &str, val: &str) -> Option<String> {
-        Some(format!("  {}[{}] = {};\n", arr, idx, val))
+        Some(format!("  {}[({}) as usize] = {};\n", arr, idx, val))
     }
 
     fn enum_construct(

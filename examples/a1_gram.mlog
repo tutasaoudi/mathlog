@@ -1,0 +1,88 @@
+module main;
+
+// Référence A1 (19x6, immuable, voir docs/architecture/A1_BASELINE.md) en
+// tableau aplati ligne-major : A[r*6+c]. Les valeurs sont copiées de
+// src/foundation/a1/reference.rs ; tests/backends.rs vérifie qu'elles
+// restent identiques à la source Rust.
+//
+// Le programme calcule G = AᵀA (6x6) en entiers exacts, REPEAT fois (charge
+// de calcul), puis compare chaque entrée à GRAM (valeurs de référence).
+// L'exactitude est la contrainte : toute accélération qui change un bit est
+// rejetée. La somme des traces est imprimée pour la parité entre backends.
+//
+// Note: le langage n'a pas encore de paramètres de type tableau ni de const,
+// donc tout est écrit dans main().
+
+fn main() -> i32 {
+    let a = [
+        7, 286, 200, 176, 120, 165,
+        206, 75, 129, 109, 123, 111,
+        43, 52, 99, 128, 111, 110,
+        98, 135, 112, 78, 118, 64,
+        77, 227, 93, 88, 69, 60,
+        34, 30, 73, 54, 45, 83,
+        182, 88, 75, 85, 54, 53,
+        89, 59, 37, 35, 38, 29,
+        18, 45, 60, 49, 62, 55,
+        78, 96, 29, 22, 24, 13,
+        14, 11, 11, 18, 12, 12,
+        30, 52, 52, 44, 28, 28,
+        20, 56, 40, 31, 50, 40,
+        46, 42, 29, 19, 36, 25,
+        22, 17, 19, 26, 30, 20,
+        15, 21, 11, 8, 8, 19,
+        5, 8, 8, 11, 11, 8,
+        3, 9, 5, 4, 7, 3,
+        6, 3, 5, 4, 5, 6,
+    ];
+    let expected = [
+        112867, 86522, 77651, 70478, 70106, 60464,
+        86522, 191854, 131672, 116921, 101092, 101809,
+        77651, 131672, 110261, 99030, 89084, 90352,
+        70478, 116921, 99030, 91795, 80622, 82433,
+        70106, 101092, 89084, 80622, 77223, 73495,
+        60464, 101809, 90352, 82433, 73495, 77098,
+    ];
+    let mut g = [
+        0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0
+    ];
+    let mut rep: i64 = 0;
+    while rep < 300 {
+        let mut i: i64 = 0;
+        while i < 6 {
+            let mut j: i64 = 0;
+            while j < 6 {
+                let mut s: i64 = 0;
+                let mut r: i64 = 0;
+                while r < 19 {
+                    s = s + a[r * 6 + i] * a[r * 6 + j];
+                    r = r + 1;
+                }
+                g[i * 6 + j] = s;
+                j = j + 1;
+            }
+            i = i + 1;
+        }
+        rep = rep + 1;
+    }
+    let mut ok: bool = true;
+    let mut k: i64 = 0;
+    while k < 36 {
+        if g[k] != expected[k] {
+            ok = false;
+        }
+        k = k + 1;
+    }
+    if ok {
+        print("A1 gram: OK");
+    } else {
+        print("A1 gram: MISMATCH");
+    }
+    print(g[0] + g[7] + g[14] + g[21] + g[28] + g[35]);
+    return 0;
+}
