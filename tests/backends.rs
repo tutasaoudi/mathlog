@@ -30,6 +30,7 @@ fn all_examples_match_across_backends() {
         "structs",
         "enums",
         "a1_gram",
+        "matmul",
     ];
     let mut checked = 0;
     for name in core {
@@ -56,7 +57,7 @@ fn all_examples_match_across_backends() {
 
         checked += 1;
     }
-    assert_eq!(checked, 13, "expected the 13 parity examples");
+    assert_eq!(checked, 14, "expected the 14 parity examples");
 }
 
 #[test]

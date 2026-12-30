@@ -1120,7 +1120,15 @@ impl Backend for CBackend {
 
     fn array_literal(&self, ty: &str, name: &str, elems: &[String]) -> Option<String> {
         let is_str = ty.contains("string");
-        let decl = if is_str { "const char*" } else { "long long" };
+        // Les tableaux f64 doivent être stockés en double : sinon 1.5 devient 1.
+        let is_float = ty.contains("f64") || ty.contains("f32");
+        let decl = if is_str {
+            "const char*"
+        } else if is_float {
+            "double"
+        } else {
+            "long long"
+        };
         Some(format!(
             "  {} {}[] = {{ {} }};\n",
             decl,
@@ -1727,10 +1735,10 @@ fn rs_type(t: &str) -> &'static str {
         "bool" => "bool",
         _ if t.starts_with("array<") => {
             let inner = &t[t.find('<').unwrap() + 1..t.rfind('>').unwrap()];
-            if inner.trim() == "string" {
-                "Vec<String>"
-            } else {
-                "Vec<i64>"
+            match inner.trim() {
+                "string" => "Vec<String>",
+                "f32" | "f64" | "float" | "double" | "f" => "Vec<f64>",
+                _ => "Vec<i64>",
             }
         }
         _ => "i64",
